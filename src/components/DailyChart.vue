@@ -8,7 +8,7 @@ const props = defineProps({
   today: { type: String, required: true },
 })
 
-const DAYS = 14
+const DAYS = 7
 const W = 840
 const H = 200
 const PAD_L = 28
@@ -25,19 +25,22 @@ const days = computed(() => {
   props.records.forEach((r) => (counts[r.date] = (counts[r.date] || 0) + 1))
   const [y, m, d] = props.today.split('-').map(Number)
   const out = []
-  for (let i = DAYS - 1; i >= 0; i--) {
-    const dt = new Date(y, m - 1, d - i)
+  // текущая неделя: с понедельника по воскресенье
+  const mondayOffset = (new Date(y, m - 1, d).getDay() + 6) % 7 // пн = 0 … вс = 6
+  for (let i = 0; i < DAYS; i++) {
+    const dt = new Date(y, m - 1, d - mondayOffset + i)
     const k = key(dt)
-    out.push({ key: k, count: counts[k] || 0, plan: props.plans[k] ?? props.goal, label: `${dt.getDate()}`, wd: WEEKDAYS[dt.getDay()], isToday: i === 0 })
+    out.push({ key: k, count: counts[k] || 0, plan: props.plans[k] ?? props.goal, label: `${dt.getDate()}`, wd: WEEKDAYS[dt.getDay()], isToday: k === props.today, isFuture: k > props.today })
   }
   return out
 })
 
 const max = computed(() => Math.max(props.goal + 2, ...days.value.map((d) => Math.max(d.count, d.plan + 1))))
-const todayPlan = computed(() => days.value[days.value.length - 1].plan)
 const plotH = H - PAD_B - PAD_T
 const slot = (W - PAD_L) / DAYS
-const barW = slot * 0.56
+const barW = slot * 0.4
+const barX = (i) => PAD_L + i * slot + (slot - barW) / 2
+const barH = (d) => PAD_T + plotH - y(d.count)
 const y = (v) => PAD_T + plotH - (v / max.value) * plotH
 const ticks = computed(() => {
   const step = max.value > 12 ? 4 : 2
@@ -54,7 +57,7 @@ const avg = computed(() => {
 
 <template>
   <div class="card">
-    <svg :viewBox="`0 0 ${W} ${H}`" class="chart" role="img" aria-label="Помидоры по дням за 14 дней">
+    <svg :viewBox="`0 0 ${W} ${H}`" class="chart" role="img" aria-label="Помидоры по дням за текущую неделю">
       <g v-for="t in ticks" :key="t">
         <line :x1="PAD_L" :x2="W" :y1="y(t)" :y2="y(t)" class="grid" />
         <text :x="PAD_L - 8" :y="y(t) + 4" class="tick" text-anchor="end">{{ t }}</text>
@@ -62,16 +65,16 @@ const avg = computed(() => {
       <g v-for="(d, i) in days" :key="d.key">
         <rect
           v-if="d.count"
-          :x="PAD_L + i * slot + (slot - barW) / 2"
+          :x="barX(i)"
           :y="y(d.count)"
           :width="barW"
-          :height="PAD_T + plotH - y(d.count)"
+          :height="barH(d)"
           rx="4"
           :class="['barr', { done: d.count >= d.plan }]"
         >
           <title>{{ d.key }}: {{ d.count }}</title>
         </rect>
-        <text :x="PAD_L + i * slot + slot / 2" :y="H - 8" class="day" :class="{ today: d.isToday }" text-anchor="middle">
+        <text :x="PAD_L + i * slot + slot / 2" :y="H - 8" class="day" :class="{ today: d.isToday, future: d.isFuture }" text-anchor="middle">
           {{ d.wd }} {{ d.label }}
         </text>
       </g>
@@ -85,10 +88,26 @@ const avg = computed(() => {
         :y2="y(d.plan)"
         class="goal"
       />
-      <text :x="W - 4" :y="y(todayPlan) - 6" class="goal-label" text-anchor="end">план {{ todayPlan }}</text>
+      <!-- та же линия белым, но видна только внутри столбиков — иначе тёмная линия теряется на красном -->
+      <clipPath id="plan-on-bars">
+        <template v-for="(d, i) in days" :key="'clip-' + d.key">
+          <rect v-if="d.count" :x="barX(i)" :y="y(d.count)" :width="barW" :height="barH(d)" />
+        </template>
+      </clipPath>
+      <g clip-path="url(#plan-on-bars)">
+        <line
+          v-for="(d, i) in days"
+          :key="'plan-w-' + d.key"
+          :x1="PAD_L + i * slot"
+          :x2="PAD_L + (i + 1) * slot"
+          :y1="y(d.plan)"
+          :y2="y(d.plan)"
+          class="goal on-bar"
+        />
+      </g>
     </svg>
     <div class="summary">
-      За 14 дней: <b>{{ avg.sum }}</b> помидоров · активных дней <b>{{ avg.active }}</b> · цель выполнена <b>{{ avg.hit }}</b> раз
+      За неделю: <b>{{ avg.sum }}</b> помидоров · активных дней <b>{{ avg.active }}</b> · цель выполнена <b>{{ avg.hit }}</b> раз
     </div>
   </div>
 </template>
@@ -99,10 +118,11 @@ const avg = computed(() => {
 .grid { stroke: var(--line); stroke-width: 1; }
 .tick, .day { font-size: 11px; fill: var(--muted); }
 .day.today { fill: var(--red); font-weight: 700; }
+.day.future { opacity: 0.5; }
 .barr { fill: #eea79f; }
 .barr.done { fill: var(--red); }
 .goal { stroke: var(--red-dark); stroke-width: 1.5; stroke-dasharray: 5 4; }
-.goal-label { font-size: 11px; fill: var(--red-dark); font-weight: 600; }
+.goal.on-bar { stroke: #fff; stroke-width: 2; }
 .summary { color: var(--muted); font-size: 0.85rem; margin-top: 6px; }
 .summary b { color: var(--ink); }
 </style>
