@@ -195,7 +195,7 @@ function tick() {
 }
 
 watch([phase, clock], () => {
-  const label = [phase.value];
+  const label = { work: "work", break: "break" }[phase.value];
   document.title = label
     ? `${label} ${clock.value} · pomotodo`
     : phase.value === "describe"
