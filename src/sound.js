@@ -1,16 +1,18 @@
-// Звуковой сигнал через Web Audio API, без внешних файлов.
+// Timer signals synthesized with the Web Audio API (no audio files).
 let ctx = null
 
-// Вызывать по клику пользователя, чтобы браузер разрешил звук позже.
+// Call from a user click: Safari only allows audio from a context created on a user gesture.
+// A fresh context every time, because Safari breaks long-lived ones (sleep, output device change).
 export function unlockAudio() {
   try {
-    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)()
-    if (ctx.state === 'suspended') ctx.resume()
+    ctx?.close()
+    ctx = new (window.AudioContext || window.webkitAudioContext)()
   } catch {
-    /* звук недоступен — не страшно */
+    // Audio unavailable: stay silent rather than throw.
   }
 }
 
+// Plays one sine note with a short fade in/out to avoid clicks.
 function tone(freq, start, duration) {
   const osc = ctx.createOscillator()
   const gain = ctx.createGain()
@@ -24,11 +26,15 @@ function tone(freq, start, duration) {
   osc.stop(start + duration + 0.05)
 }
 
-// kind: 'work' — конец помидора (три ноты вверх), 'break' — конец перерыва (две ноты)
-export function chime(kind = 'work') {
-  unlockAudio()
+// kind: 'work' — end of a pomodoro (two rising triplets, 6 notes),
+//       'break' — end of a break (2 falling notes).
+export function playSignal(kind = 'work') {
+  // Don't recreate the context here: without a user gesture Safari would keep it muted.
+  if (!ctx) unlockAudio()
   if (!ctx) return
+  if (ctx.state !== 'running') ctx.resume()
   const t = ctx.currentTime + 0.05
   const notes = kind === 'work' ? [660, 880, 1100, 660, 880, 1100] : [880, 660]
+  // 0.22 s between notes, plus a 0.3 s pause between the two triplets
   notes.forEach((f, i) => tone(f, t + i * 0.22 + (i >= 3 ? 0.3 : 0), 0.5))
 }

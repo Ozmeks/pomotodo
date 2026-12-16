@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
-import { chime, unlockAudio } from "./sound.js";
+import { playSignal, unlockAudio } from "./sound.js";
 import RecordsTable from "./components/RecordsTable.vue";
 import DailyChart from "./components/DailyChart.vue";
 
@@ -92,7 +92,7 @@ function cancelWork() {
 }
 
 function finishWork() {
-  chime("work");
+  playSignal("work");
   phase.value = "describe";
   description.value = "";
   saveError.value = "";
@@ -103,7 +103,7 @@ function finishWork() {
 }
 
 function finishBreak() {
-  chime("break");
+  playSignal("break");
   phase.value = "idle";
   breakJustEnded.value = true;
   persist();
