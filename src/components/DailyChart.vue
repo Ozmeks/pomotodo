@@ -6,6 +6,7 @@ const props = defineProps({
   plans: { type: Object, default: () => ({}) },
   goal: { type: Number, default: 6 },
   today: { type: String, required: true },
+  weekStart: { type: String, required: true }, // Monday, YYYY-MM-DD
 })
 
 const DAYS = 7
@@ -23,12 +24,10 @@ const WEEKDAYS = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']
 const days = computed(() => {
   const counts = {}
   props.records.forEach((r) => (counts[r.date] = (counts[r.date] || 0) + 1))
-  const [y, m, d] = props.today.split('-').map(Number)
+  const [y, m, d] = props.weekStart.split('-').map(Number)
   const out = []
-  // текущая неделя: с понедельника по воскресенье
-  const mondayOffset = (new Date(y, m - 1, d).getDay() + 6) % 7 // пн = 0 … вс = 6
   for (let i = 0; i < DAYS; i++) {
-    const dt = new Date(y, m - 1, d - mondayOffset + i)
+    const dt = new Date(y, m - 1, d + i)
     const k = key(dt)
     out.push({ key: k, count: counts[k] || 0, plan: props.plans[k] ?? props.goal, label: `${dt.getDate()}`, wd: WEEKDAYS[dt.getDay()], isToday: k === props.today, isFuture: k > props.today })
   }
@@ -78,7 +77,7 @@ const avg = computed(() => {
           {{ d.wd }} {{ d.label }}
         </text>
       </g>
-      <!-- линия плана: отрезок на каждый день, чтобы у каждого дня был свой план -->
+      <!-- Plan line: one segment per day, since each day can have its own plan -->
       <line
         v-for="(d, i) in days"
         :key="'plan-' + d.key"
@@ -88,7 +87,7 @@ const avg = computed(() => {
         :y2="y(d.plan)"
         class="goal"
       />
-      <!-- та же линия белым, но видна только внутри столбиков — иначе тёмная линия теряется на красном -->
+      <!-- Same line in white, clipped to the bars: the dark line is invisible on red -->
       <clipPath id="plan-on-bars">
         <template v-for="(d, i) in days" :key="'clip-' + d.key">
           <rect v-if="d.count" :x="barX(i)" :y="y(d.count)" :width="barW" :height="barH(d)" />

@@ -8,7 +8,7 @@ const props = defineProps({
   saveDescription: { type: Function, required: true },
 })
 
-// Редактирование описания: клик по тексту → поле ввода, Enter сохраняет, Esc отменяет
+// Inline editing of a description: click → input, Enter/blur saves, Esc cancels.
 const editingId = ref(null)
 const draft = ref('')
 const editError = ref('')
@@ -52,7 +52,7 @@ const groups = computed(() => {
     .reverse()
     .map((date) => {
       const [y, m, d] = date.split('-').map(Number)
-      const items = byDay[date].slice().sort((a, b) => a.time.localeCompare(b.time))
+      const items = byDay[date].sort((a, b) => a.time.localeCompare(b.time))
       const cats = {}
       items.forEach((r) => (cats[r.category] = (cats[r.category] || 0) + 1))
       const plan = props.plans[date] ?? props.goal
@@ -62,10 +62,10 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <div v-if="!groups.length" class="empty">Пока нет ни одного помидора. Нажмите «Старт» наверху.</div>
+  <div v-if="!groups.length" class="empty">За эту неделю записей нет.</div>
   <section v-for="g in groups" :key="g.date" class="day">
     <header>
-      <span class="date" style="display:inline-block">{{ g.label }}</span>
+      <span class="date">{{ g.label }}</span>
       <span class="tomatoes" :title="`${g.items.length} из ${g.plan}`">
         <i v-for="n in Math.max(g.plan, g.items.length)" :key="n" :class="{ on: n <= g.items.length, extra: n > g.plan, first: n === g.plan + 1 }" />
       </span>
@@ -104,13 +104,13 @@ const groups = computed(() => {
 .empty { color: var(--muted); padding: 24px; text-align: center; background: #fff; border: 1px dashed var(--line); border-radius: 14px; }
 .day { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
 header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-.date { font-weight: 700; }
+.date { display: inline-block; font-weight: 700; } /* inline-block: ::first-letter needs a block box */
 .date::first-letter { text-transform: uppercase; }
 .tomatoes { display: flex; gap: 4px; margin-left: auto; }
 .tomatoes i { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
 .tomatoes i.on { background: var(--red); }
 .tomatoes i.extra { background: var(--red-dark); }
-/* граница плана: зазор и тонкая черта перед первым кружком сверх плана */
+/* plan boundary: gap and thin divider before the first over-plan dot */
 .tomatoes i.first { position: relative; margin-left: 8px; }
 .tomatoes i.first::before { content: ''; position: absolute; left: -6.75px; top: -1px; width: 1.5px; height: 12px; border-radius: 1px; background: var(--muted); opacity: 0.5; }
 .count { font-size: 0.85rem; color: var(--muted); font-weight: 600; min-width: 40px; text-align: right; }

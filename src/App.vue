@@ -4,11 +4,11 @@ import { playSignal, unlockAudio } from "./sound.js";
 import RecordsTable from "./components/RecordsTable.vue";
 import DailyChart from "./components/DailyChart.vue";
 
-// ?fast в адресе — короткие таймеры (10 с и 5 с) для проверки
+// ?fast in the URL: short timers (10 s / 5 s) for testing
 const FAST = new URLSearchParams(location.search).has("fast");
 const WORK_MS = FAST ? 10_000 : 25 * 60_000;
 const BREAK_MS = FAST ? 5_000 : 5 * 60_000;
-const DAILY_GOAL = 6; // план по умолчанию, если на день не задан другой
+const DAILY_GOAL = 6; // default plan for days without their own
 const DEFAULT_CATEGORIES = ["Study", "Coding", "Administrative tasks"];
 const STATE_KEY = "pomotodo-state";
 
@@ -48,13 +48,41 @@ const clock = computed(() => {
     phase.value === "work" || phase.value === "break"
       ? remaining.value
       : WORK_MS;
-  // не больше полной длительности, чтобы при старте не мелькало 25:01
+  // clamp to full duration so 25:01 doesn't flash on start
   const s = Math.ceil(Math.min(ms, total.value) / 1000);
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 });
 
 const todayKey = computed(() => dateKey(new Date(now.value)));
 const todayPlan = computed(() => plans.value[todayKey.value] ?? DAILY_GOAL);
+
+// Week shown in the chart and records: 0 = current week, -1 = previous, ...
+const weekOffset = ref(0);
+function weekDay(i) {
+  // Date of the i-th day (0 = Monday) of the selected week
+  const [y, m, d] = todayKey.value.split("-").map(Number);
+  const monday = d - ((new Date(y, m - 1, d).getDay() + 6) % 7);
+  return new Date(y, m - 1, monday + weekOffset.value * 7 + i);
+}
+const weekStart = computed(() => dateKey(weekDay(0)));
+const weekEnd = computed(() => dateKey(weekDay(6)));
+const weekRecords = computed(() =>
+  records.value.filter(
+    (r) => r.date >= weekStart.value && r.date <= weekEnd.value,
+  ),
+);
+const dayMonth = new Intl.DateTimeFormat("ru-RU", {
+  day: "numeric",
+  month: "long",
+});
+const weekLabel = computed(() => {
+  const from = weekDay(0);
+  const to = weekDay(6);
+  // Same month: "14 – 20 декабря"; across months: "28 декабря – 3 января"
+  const start =
+    from.getMonth() === to.getMonth() ? from.getDate() : dayMonth.format(from);
+  return `${start} – ${dayMonth.format(to)}`;
+});
 
 function dateKey(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -77,7 +105,7 @@ function persist() {
 function startWork() {
   unlockAudio();
   breakJustEnded.value = false;
-  // одна и та же отметка времени для now и startedAt — иначе таймер показывал 25:01
+  // same timestamp for now and startedAt, otherwise the timer showed 25:01
   now.value = Date.now();
   startedAt.value = now.value;
   endAt.value = startedAt.value + WORK_MS;
@@ -206,7 +234,7 @@ watch([phase, clock], () => {
 onMounted(() => {
   loadRecords();
   loadPlans();
-  // Восстанавливаем таймер после перезагрузки страницы
+  // Restore the timer after a page reload
   try {
     const s = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
     if (s && ["work", "describe", "break"].includes(s.phase)) {
@@ -252,7 +280,7 @@ onUnmounted(() => clearInterval(timer));
         </span>
       </div>
 
-      <!-- Форма после окончания помидора -->
+      <!-- Form shown after a pomodoro ends -->
       <form v-if="phase === 'describe'" class="describe" @submit.prevent="save">
         <p class="status">Помидор готов! Что вы сделали?</p>
         <input
@@ -295,7 +323,7 @@ onUnmounted(() => clearInterval(timer));
         <p v-if="saveError" class="err">{{ saveError }}</p>
       </form>
 
-      <!-- Таймер -->
+      <!-- Timer -->
       <template v-else>
         <p class="status">
           <template v-if="phase === 'work'">Фокус. Работаем.</template>
@@ -336,20 +364,55 @@ onUnmounted(() => clearInterval(timer));
 
   <main class="wrap">
     <p v-if="loadError" class="err-main">{{ loadError }}</p>
-    <h2>По дням</h2>
-    <DailyChart
-      :records="records"
-      :plans="plans"
-      :goal="DAILY_GOAL"
-      :today="todayKey"
-    />
-    <h2>Записи</h2>
-    <RecordsTable
-      :records="records"
-      :plans="plans"
-      :goal="DAILY_GOAL"
-      :save-description="updateDescription"
-    />
+    <!-- min-height keeps the page from shrinking (and jumping) on weeks without records -->
+    <section class="week">
+      <div class="week-nav">
+        <button
+          type="button"
+          class="week-btn"
+          aria-label="Предыдущая неделя"
+          @click="weekOffset--"
+        >
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="M10 3 5 8l5 5" />
+          </svg>
+        </button>
+        <span class="week-label">{{ weekLabel }}</span>
+        <button
+          type="button"
+          class="week-btn"
+          aria-label="Следующая неделя"
+          :disabled="weekOffset === 0"
+          @click="weekOffset++"
+        >
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="m6 3 5 5-5 5" />
+          </svg>
+        </button>
+        <button
+          v-if="weekOffset"
+          type="button"
+          class="week-today"
+          @click="weekOffset = 0"
+        >
+          Эта неделя
+        </button>
+      </div>
+      <DailyChart
+        :records="weekRecords"
+        :plans="plans"
+        :goal="DAILY_GOAL"
+        :today="todayKey"
+        :week-start="weekStart"
+      />
+      <h2>Записи</h2>
+      <RecordsTable
+        :records="weekRecords"
+        :plans="plans"
+        :goal="DAILY_GOAL"
+        :save-description="updateDescription"
+      />
+    </section>
   </main>
 </template>
 
@@ -515,6 +578,47 @@ onUnmounted(() => clearInterval(timer));
   background: rgba(0, 0, 0, 0.2);
   padding: 8px 12px;
   border-radius: 8px;
+}
+.week-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 32px 0 14px;
+}
+.week-label {
+  min-width: 11em;
+  text-align: center;
+  font-weight: 700;
+}
+.week {
+  min-height: 100vh;
+}
+.week-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.week-btn svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.week-btn:hover:not(:disabled) {
+  background: var(--red-soft);
+}
+.week-today {
+  margin-left: auto;
+  padding: 0.35em 0.9em;
+  font-size: 0.85rem;
+  background: var(--red-soft);
+  color: var(--red-dark);
 }
 .err-main {
   color: var(--red);
